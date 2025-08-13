@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Relatório de Ocorrência – Central de Operações</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827ee;
+      --muted: #94a3b8;
+      --text: #e5e7eb;
+      --accent: #22d3ee;
+      --accent-2: #06b6d4;
+      --ok: #10b981;
+      --danger: #ef4444;
+      --border: #1f2937;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      font-family: Inter, sans-serif;
+      background: linear-gradient(145deg,#0b1222,#0f172a 60%);
+      color: var(--text);
+    }
+    .wrap { max-width: 1200px; margin: 24px auto; padding: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    .row { display: grid; grid-template-columns: repeat(12,1fr); gap: 12px; }
+    .control { background: #0b1322; border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 8px; }
+    button { cursor: pointer; }
+    .btn.primary { background: linear-gradient(90deg,var(--accent),var(--accent-2)); border: none; color: #05121a; }
+    .btn.ok { background: var(--ok); border: none; }
+    .btn.danger { background: var(--danger); border: none; color: white; }
+    table { width: 100%; border-collapse: collapse; background: #0b1322; }
+    th, td { padding: 10px; border-top: 1px solid var(--border); }
+    th { background: #0c1427; position: sticky; top: 0; }
+    tbody tr:hover { background: #0f1a32; }
+  </style>
+</head>
+<body>
+
+<img src="image.png" alt="Grupo Claudino" style="display:block;margin:20px auto;max-width:250px;">
+  <div class="wrap">
+    <h1>RELATÓRIO DE OCORRÊNCIA – CENTRAL DE OPERAÇÕES</h1>
+
+    <div class="card row">
+      <div class="col-span-4">
+        <input id="search" class="control" type="search" placeholder="Buscar...">
+      </div>
+      <div class="col-span-3">
+        <input id="dateFrom" class="control" type="date">
+      </div>
+      <div class="col-span-3">
+        <input id="dateTo" class="control" type="date">
+      </div>
+      <div class="col-span-2">
+        <button id="btnExport" class="control btn.ok">Exportar CSV</button>
+      </div>
+      <div class="col-span-2">
+        <label class="control btn.ok" style="cursor:pointer; display:inline-block; text-align:center;">
+          Importar CSV
+          <input id="importCsv" type="file" accept=".csv" style="display:none">
+        </label>
+      </div>
+    </div>
+
+    <form id="form" class="card">
+      <input type="hidden" id="editIndex">
+      <div class="row">
+        <div class="col-span-2">
+          <label>Data</label>
+          <input class="control" id="data" type="date" required>
+        </div>
+        <div class="col-span-2">
+          <label>Horário</label>
+          <input class="control" id="horario" type="time" required>
+        </div>
+        <div class="col-span-3">
+          <label>Local</label>
+          <input class="control" id="local" type="text" required>
+        </div>
+        <div class="col-span-3">
+          <label>Terceirizado</label>
+          <input class="control" id="terceirizado" type="text">
+        </div>
+        <div class="col-span-12">
+          <label>Incidente</label>
+          <textarea class="control" id="incidente" required></textarea>
+        </div>
+        <div class="col-span-4">
+          <label>Protocolo (auto)</label>
+          <input class="control" id="protocolo" type="text" disabled>
+        </div>
+        <div class="col-span-8">
+          <label>Link do Vídeo</label>
+          <input class="control" id="video" type="url">
+        </div>
+      </div>
+      <button class="control btn.primary" type="submit">Salvar ocorrência</button>
+    </form>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Data</th>
+            <th>Horário</th>
+            <th>Local</th>
+            <th>Terceirizado</th>
+            <th>Incidente</th>
+            <th>Protocolo</th>
+            <th>Vídeo</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+const KEY = 'ocorrencias.v7';
+let dados = JSON.parse(localStorage.getItem(KEY) || '[]');
+
+function salvarLocal(){ localStorage.setItem(KEY, JSON.stringify(dados)); }
+function gerarProtocolo(){
+  return Math.floor(100000 + Math.random() * 900000).toString();
+}
+function formatarData(iso){
+  if(!iso) return '';
+  const [y,m,d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+function matchFiltro(o){
+  const q = (document.getElementById('search').value || '').toLowerCase();
+  const df = document.getElementById('dateFrom').value;
+  const dt = document.getElementById('dateTo').value;
+  const texto = `${o.local} ${o.terceirizado} ${o.incidente} ${o.protocolo}`.toLowerCase();
+  if(q && !texto.includes(q)) return false;
+  if(df && (!o.data || o.data < df)) return false;
+  if(dt && (!o.data || o.data > dt)) return false;
+  return true;
+}
+function render(){
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  dados.filter(matchFiltro).slice().reverse().forEach((o,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td>${formatarData(o.data)}</td>
+      <td>${o.horario}</td>
+      <td>${o.local}</td>
+      <td>${o.terceirizado||''}</td>
+      <td>${o.incidente}</td>
+      <td>${o.protocolo}</td>
+      <td>${o.video ? `<a href="${o.video}" target="_blank">Ver</a>` : ''}</td>
+      <td>
+        <button class="btn ok" onclick="editar(${i})">Editar</button>
+        <button class="btn danger" onclick="excluir(${i})">Excluir</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+function excluir(i){
+  if(confirm('Excluir esta ocorrência?')){
+    dados.splice(i,1);
+    salvarLocal();
+    render();
+  }
+}
+function editar(i){
+  const o = dados[i];
+  document.getElementById('editIndex').value = i;
+  document.getElementById('data').value = o.data;
+  document.getElementById('horario').value = o.horario;
+  document.getElementById('local').value = o.local;
+  document.getElementById('terceirizado').value = o.terceirizado;
+  document.getElementById('incidente').value = o.incidente;
+  document.getElementById('protocolo').value = o.protocolo;
+  document.getElementById('video').value = o.video;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function exportCSV(){
+  const cols = ['data','horario','local','terceirizado','incidente','protocolo','video'];
+  const linhas = [cols.join(';')].concat(
+    dados.map(o=>cols.map(c=>`"${(o[c]||'').replace(/"/g,'""')}"`).join(';'))
+  );
+  const blob = new Blob(["\uFEFF"+linhas.join('\n')], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ocorrencias.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importCSV(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const text = reader.result.toString();
+      const linhas = text.replace(/\r/g,'').split('\n').filter(Boolean);
+      const header = linhas.shift().split(';').map(s=>s.trim());
+      const idx = name => header.indexOf(name);
+      for(const ln of linhas){
+        const cols = ln.split(';').map(s=>s.replace(/^"|"$/g,'').replace(/""/g,'"'));
+        const obj = {
+          data: cols[idx('data')]||'',
+          horario: cols[idx('horario')]||'',
+          local: cols[idx('local')]||'',
+          terceirizado: cols[idx('terceirizado')]||'',
+          incidente: cols[idx('incidente')]||'',
+          protocolo: cols[idx('protocolo')]||gerarProtocolo(),
+          video: cols[idx('video')]||''
+        };
+        dados.push(obj);
+      }
+      salvarLocal();
+      render();
+      alert('Importação concluída.');
+    }catch(e){ alert('Erro ao importar CSV.'); }
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+document.getElementById('form').addEventListener('submit', e=>{
+  e.preventDefault();
+  const idx = document.getElementById('editIndex').value;
+  const obj = {
+    data: document.getElementById('data').value,
+    horario: document.getElementById('horario').value,
+    local: document.getElementById('local').value,
+    terceirizado: document.getElementById('terceirizado').value,
+    incidente: document.getElementById('incidente').value,
+    protocolo: document.getElementById('protocolo').value || gerarProtocolo(),
+    video: document.getElementById('video').value
+  };
+  if(idx){
+    dados[idx] = obj;
+  }else{
+    dados.push(obj);
+  }
+  salvarLocal();
+  render();
+  e.target.reset();
+  document.getElementById('editIndex').value = '';
+});
+
+document.getElementById('btnExport').addEventListener('click', exportCSV);
+document.getElementById('importCsv').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(file) importCSV(file);
+  e.target.value = '';
+});
+document.getElementById('search').addEventListener('input', render);
+document.getElementById('dateFrom').addEventListener('input', render);
+document.getElementById('dateTo').addEventListener('input', render);
+
+render();
+</script>
+</body>
+</html>
