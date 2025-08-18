@@ -82,17 +82,14 @@
           <input class="control" id="local" type="text" required>
         </div>
         <div class="col-span-3">
-          <label>Terceirizado</label>
-          <input class="control" id="terceirizado" type="text">
+          <label>Responsável (QRA)</label>
+          <input class="control" id="Responsável (QRA)" type="text">
         </div>
         <div class="col-span-12">
           <label>Incidente</label>
           <textarea class="control" id="incidente" required></textarea>
         </div>
-        <div class="col-span-4">
-          <label>Protocolo (auto)</label>
-          <input class="control" id="protocolo" type="text" disabled>
-        </div>
+        <input type="hidden" id="protocolo">
         <div class="col-span-8">
           <label>Link do Vídeo</label>
           <input class="control" id="video" type="url">
@@ -109,7 +106,7 @@
             <th>Data</th>
             <th>Horário</th>
             <th>Local</th>
-            <th>Terceirizado</th>
+            <th>Responsável (QRA)</th>
             <th>Incidente</th>
             <th>Protocolo</th>
             <th>Vídeo</th>
@@ -138,7 +135,7 @@ function matchFiltro(o){
   const q = (document.getElementById('search').value || '').toLowerCase();
   const df = document.getElementById('dateFrom').value;
   const dt = document.getElementById('dateTo').value;
-  const texto = `${o.local} ${o.terceirizado} ${o.incidente} ${o.protocolo}`.toLowerCase();
+  const texto = `${o.local} ${o["Responsável (QRA)"]} ${o.incidente} ${o.protocolo}`.toLowerCase();
   if(q && !texto.includes(q)) return false;
   if(df && (!o.data || o.data < df)) return false;
   if(dt && (!o.data || o.data > dt)) return false;
@@ -147,22 +144,25 @@ function matchFiltro(o){
 function render(){
   const tbody = document.getElementById('tbody');
   tbody.innerHTML = '';
-  dados.filter(matchFiltro).slice().reverse().forEach((o,i)=>{
+  const filtrados = dados.filter(matchFiltro);
+  filtrados.forEach((o,realIndex,arr)=>{
+    const idx = dados.indexOf(o); // índice real no array original
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td>${i+1}</td>
+      <td>${arr.length - realIndex}</td>
       <td>${formatarData(o.data)}</td>
       <td>${o.horario}</td>
       <td>${o.local}</td>
-      <td>${o.terceirizado||''}</td>
+      <td>${o["Responsável (QRA)"]||''}</td>
       <td>${o.incidente}</td>
       <td>${o.protocolo}</td>
       <td>${o.video ? `<a href="${o.video}" target="_blank">Ver</a>` : ''}</td>
       <td>
-        <button class="btn ok" onclick="editar(${i})">Editar</button>
-        <button class="btn danger" onclick="excluir(${i})">Excluir</button>
+        <button class="btn ok" onclick="editar(${idx})">Editar</button>
+        <button class="btn danger" onclick="excluir(${idx})">Excluir</button>
+        <button class="btn primary" onclick="enviarWhats(${idx})">WhatsApp</button>
       </td>`;
-    tbody.appendChild(tr);
+    tbody.insertBefore(tr, tbody.firstChild); // mantém ordem invertida
   });
 }
 function excluir(i){
@@ -178,14 +178,14 @@ function editar(i){
   document.getElementById('data').value = o.data;
   document.getElementById('horario').value = o.horario;
   document.getElementById('local').value = o.local;
-  document.getElementById('terceirizado').value = o.terceirizado;
+  document.getElementById('Responsável (QRA)').value = o["Responsável (QRA)"];
   document.getElementById('incidente').value = o.incidente;
   document.getElementById('protocolo').value = o.protocolo;
   document.getElementById('video').value = o.video;
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function exportCSV(){
-  const cols = ['data','horario','local','terceirizado','incidente','protocolo','video'];
+  const cols = ['data','horario','local','Responsável (QRA)','incidente','protocolo','video'];
   const linhas = [cols.join(';')].concat(
     dados.map(o=>cols.map(c=>`"${(o[c]||'').replace(/"/g,'""')}"`).join(';'))
   );
@@ -210,7 +210,7 @@ function importCSV(file){
           data: cols[idx('data')]||'',
           horario: cols[idx('horario')]||'',
           local: cols[idx('local')]||'',
-          terceirizado: cols[idx('terceirizado')]||'',
+          "Responsável (QRA)": cols[idx('Responsável (QRA)')]||'',
           incidente: cols[idx('incidente')]||'',
           protocolo: cols[idx('protocolo')]||gerarProtocolo(),
           video: cols[idx('video')]||''
@@ -224,6 +224,20 @@ function importCSV(file){
   };
   reader.readAsText(file, 'utf-8');
 }
+function enviarWhats(i){
+  const o = dados[i];
+  const msg = `📢 *Central de Operações*  
+📅 Data: ${formatarData(o.data)}  
+⏰ Horário: ${o.horario}  
+📍 Local: ${o.local}  
+👤 Responsável: ${o["Responsável (QRA)"] || "-"}  
+⚠️ Incidente: ${o.incidente}  
+📑 Protocolo: ${o.protocolo}  
+🎥 Vídeo: ${o.video || "-"}`;
+  const numero = "5599999999999"; // <-- personalize o número do destino
+  const url = `https://wa.me/${numero}?text=${encodeURIComponent(msg)}`;
+  window.open(url, "_blank");
+}
 
 document.getElementById('form').addEventListener('submit', e=>{
   e.preventDefault();
@@ -232,13 +246,13 @@ document.getElementById('form').addEventListener('submit', e=>{
     data: document.getElementById('data').value,
     horario: document.getElementById('horario').value,
     local: document.getElementById('local').value,
-    terceirizado: document.getElementById('terceirizado').value,
+    "Responsável (QRA)": document.getElementById('Responsável (QRA)').value,
     incidente: document.getElementById('incidente').value,
     protocolo: document.getElementById('protocolo').value || gerarProtocolo(),
     video: document.getElementById('video').value
   };
-  if(idx){
-    dados[idx] = obj;
+  if(idx !== ''){
+    dados[parseInt(idx)] = obj;
   }else{
     dados.push(obj);
   }
